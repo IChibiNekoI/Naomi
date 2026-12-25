@@ -49,6 +49,8 @@ class PlaybackService : MediaSessionService() {
                 }
             }
         }
+        // FFmpeg nur als Ersatz: Er springt ein, wenn das Gerät ein Format (z. B. ALAC) nicht selbst dekodieren kann
+        renderers.setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         val player = ExoPlayer.Builder(this, renderers)
             .setAudioAttributes(attrs, true)
             .setHandleAudioBecomingNoisy(true)
