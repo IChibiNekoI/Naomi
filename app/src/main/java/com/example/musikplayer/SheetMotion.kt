@@ -4,6 +4,9 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -45,6 +48,10 @@ class SheetMotion {
     // sonst bekämen Form, Cover-Flug und Farben ungültige Werte
     val progress = Animatable(0f).apply { updateBounds(0f, 1f) }
 
+    /** true, solange der Player auf dem Weg zum Miniplayer ist. Dann nimmt er keine Berührungen an. */
+    var closing by mutableStateOf(false)
+        private set
+
     private sealed interface Cmd
     private class Follow(val value: Float) : Cmd
     private class Settle(
@@ -78,6 +85,7 @@ class SheetMotion {
 
     /** Der Finger bestimmt den Fortschritt direkt */
     fun follow(value: Float) {
+        closing = false
         cmds.trySend(Follow(value.coerceIn(0f, 1f)))
     }
 
@@ -87,11 +95,13 @@ class SheetMotion {
      * [onEnd] läuft nur, wenn die Animation ungestört bis zum Ziel kommt.
      */
     fun settle(target: Float, velocity: Float = 0f, from: Float? = null, onEnd: (() -> Unit)? = null) {
+        closing = target == 0f
         cmds.trySend(Settle(from, target, velocity, onEnd))
     }
 
     /** Sofort auf einen Wert setzen (nur für Fälle ohne Fingerbewegung, z. B. Öffnen über die Benachrichtigung) */
     suspend fun snapTo(value: Float) {
+        closing = false
         restingAt = value.coerceIn(0f, 1f)
         progress.snapTo(restingAt)
     }

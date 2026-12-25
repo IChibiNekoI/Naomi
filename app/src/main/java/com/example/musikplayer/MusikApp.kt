@@ -666,7 +666,7 @@ fun MusikApp(
                                     }
                                 }
                             }
-                        ) { o -> gestureOpen = false; origin = o; o?.let { lastOrigin = it }; scope.launch { sheetMotion.snapTo(0f); showNow = true } }
+                        ) { o -> gestureOpen = false; origin = o; o?.let { lastOrigin = it }; if (showNow) sheetMotion.settle(1f) else scope.launch { sheetMotion.snapTo(0f); showNow = true } }
                     }
             }
         }

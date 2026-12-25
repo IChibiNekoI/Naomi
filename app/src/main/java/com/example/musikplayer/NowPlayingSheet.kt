@@ -259,7 +259,6 @@ private fun NowPlayingSheetContent(
     var rootHeightPx by remember { mutableFloatStateOf(1f) }
     val queueScope = rememberCoroutineScope()
     val queueAnchor = remember { QueueAnchor() }
-    var closing by remember { mutableStateOf(false) }        // Schließen läuft bereits
     var rootWidthPx by remember { mutableFloatStateOf(1f) }
     // Der Player schrumpft beim Schließen immer in den Miniplayer (Umkehrung des Öffnens). Ist dessen Position nicht
     // bekannt (z. B. Start über die Benachrichtigung), dient ein Streifen am unteren Rand als Ziel.
@@ -327,8 +326,7 @@ private fun NowPlayingSheetContent(
     }
 
     fun requestClose() {
-        if (closing) return
-        closing = true
+        if (motion.closing) return
         // genau die Umkehrung des Öffnens: Karte schrumpft zurück in den Miniplayer
         motion.settle(0f) { onDismiss() }
     }
@@ -378,47 +376,49 @@ private fun NowPlayingSheetContent(
                 .graphicsLayer { alpha = open.value * 0.55f }
                 .background(Color.Black)
         )
-        Surface(
+        SheetSurface(
             Modifier
                 .fillMaxSize()
-                .draggable(
-                    state = dragState,
-                    orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
-                    onDragStarted = { start ->
-                        // laufende Animation abfangen: der Finger übernimmt genau an der aktuellen Stelle
-                        closing = false
-                        dragFromQueueZone = start.y >= queueZoneTop - queueZonePad
-                        upDrag = 0f
-                        val cur = open.value.coerceIn(0f, 1f)
-                        motion.follow(cur)
-                        offsetY = (1f - cur) * rootHeightPx * SHEET_DRAG_FRACTION
-                    },
-                    onDragStopped = { velocity ->
-                        if (queueFollowing) {
-                            // Loslassen: ab etwa einem Drittel oder bei schnellem Wischen ganz öffnen, sonst wieder schließen
-                            queueFollowing = false
-                            val shownFraction = -upDrag / (rootHeightPx * QUEUE_HEIGHT_FRACTION)
-                            upDrag = 0f
-                            // Fingergeschwindigkeit (px/s, nach oben negativ) als Fortschritt pro Sekunde an die Feder weitergeben
-                            val qv = -velocity / (rootHeightPx * QUEUE_HEIGHT_FRACTION)
-                            if (shownFraction > 0.3f || velocity < -900f) openQueue(qv) else closeQueue(qv)
-                        } else {
-                            // Fortschritt und Geschwindigkeit (pro Sekunde) aus dem Fingerweg ableiten,
-                            // dann per Feder weiterlaufen: schnelles Wischen fühlt sich anders an als langsames
-                            val dist = rootHeightPx * SHEET_DRAG_FRACTION
-                            val p = (1f - offsetY.coerceAtLeast(0f) / dist).coerceIn(0f, 1f)
-                            val v = -velocity / dist
-                            offsetY = 0f
-                            if (p + v * SHEET_PROJECTION_S < 0.5f) {
-                                closing = true
-                                motion.settle(0f, v, p) { onDismiss() }
-                            } else {
-                                motion.settle(1f, v, p)
+                // Beim Schließen ohne Berührungsfläche: Wischen geht an die Liste dahinter und fängt den Player nicht wieder ein
+                .then(
+                    if (motion.closing) Modifier else Modifier
+                        .draggable(
+                            state = dragState,
+                            orientation = androidx.compose.foundation.gestures.Orientation.Vertical,
+                            onDragStarted = { start ->
+                                // laufende Animation abfangen: der Finger übernimmt genau an der aktuellen Stelle
+                                dragFromQueueZone = start.y >= queueZoneTop - queueZonePad
+                                upDrag = 0f
+                                val cur = open.value.coerceIn(0f, 1f)
+                                motion.follow(cur)
+                                offsetY = (1f - cur) * rootHeightPx * SHEET_DRAG_FRACTION
+                            },
+                            onDragStopped = { velocity ->
+                                if (queueFollowing) {
+                                    // Loslassen: ab etwa einem Drittel oder bei schnellem Wischen ganz öffnen, sonst wieder schließen
+                                    queueFollowing = false
+                                    val shownFraction = -upDrag / (rootHeightPx * QUEUE_HEIGHT_FRACTION)
+                                    upDrag = 0f
+                                    // Fingergeschwindigkeit (px/s, nach oben negativ) als Fortschritt pro Sekunde an die Feder weitergeben
+                                    val qv = -velocity / (rootHeightPx * QUEUE_HEIGHT_FRACTION)
+                                    if (shownFraction > 0.3f || velocity < -900f) openQueue(qv) else closeQueue(qv)
+                                } else {
+                                    // Fortschritt und Geschwindigkeit (pro Sekunde) aus dem Fingerweg ableiten,
+                                    // dann per Feder weiterlaufen: schnelles Wischen fühlt sich anders an als langsames
+                                    val dist = rootHeightPx * SHEET_DRAG_FRACTION
+                                    val p = (1f - offsetY.coerceAtLeast(0f) / dist).coerceIn(0f, 1f)
+                                    val v = -velocity / dist
+                                    offsetY = 0f
+                                    if (p + v * SHEET_PROJECTION_S < 0.5f) {
+                                        motion.settle(0f, v, p) { onDismiss() }
+                                    } else {
+                                        motion.settle(1f, v, p)
+                                    }
+                                }
                             }
-                        }
-                    }
+                        )
+                        .pointerInput(Unit) {}
                 )
-                .pointerInput(Unit) {}
                 .graphicsLayer {
                     shape = SheetRevealShape(eo, open.value, 0f)
                     clip = true
@@ -428,10 +428,7 @@ private fun NowPlayingSheetContent(
                     val color = androidx.compose.ui.graphics.lerp(eo.color, sheetColor, open.value)
                         .copy(alpha = (open.value / 0.3f).coerceIn(0f, 1f))
                     drawRect(color)
-                },
-            shape = androidx.compose.ui.graphics.RectangleShape,
-            color = Color.Transparent,
-            contentColor = MaterialTheme.colorScheme.onSurface
+                }
         ) {
             // Hintergrund hinter den Bedienelementen: Einfarbig, Farbverlauf oder verschwommenes Cover
             PlayerBackdrop(song, CornerSettings.playerBg, open)
@@ -921,3 +918,14 @@ private fun Modifier.reveal(progress: () -> Float, start: Float, end: Float, ris
         alpha = t
         translationY = (1f - t) * rise.toPx()
     }
+
+/**
+ * Wie ein durchsichtiges Surface, aber ohne dessen eingebaute Berührungssperre:
+ * Surface fängt Berührungen immer ab, auch wenn der Player gerade schließt.
+ */
+@Composable
+private fun SheetSurface(modifier: Modifier, content: @Composable BoxScope.() -> Unit) {
+    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        Box(modifier, propagateMinConstraints = true, content = content)
+    }
+}
