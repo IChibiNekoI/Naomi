@@ -11,7 +11,7 @@ android {
         minSdk = 31
         targetSdk = 36
         versionCode = 30401
-        versionName = "3.4.3"
+        versionName = "3.4.4"
     }
     signingConfigs {
         create("musik") {
