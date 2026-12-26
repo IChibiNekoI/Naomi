@@ -168,6 +168,8 @@ private class MenuPositionProvider(private val marginPx: Int) : PopupPositionPro
 @Composable
 fun BounceSheet(
     onDismissRequest: () -> Unit,
+    // true = wie die Warteschlange: Das Menü wächst aus einer Pille und schrumpft wieder in sie, statt zu schieben
+    bubble: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -277,8 +279,21 @@ fun BounceSheet(
                     .onSizeChanged { sheetH = it.height.toFloat() }
                     .graphicsLayer {
                         // bis zur ersten Messung unsichtbar, sonst blitzt das Menü kurz an seinem Platz
-                        alpha = if (sheetH > 0f) 1f else 0f
-                        translationY = (1f - progress.value) * sheetH + drag
+                        if (bubble && sheetH > 0f) {
+                            val p = bubbleProgress(progress.value, drag, sheetH)
+                            val pillW = 136.dp.toPx()
+                            val pillH = 26.dp.toPx()
+                            val top = (size.height - 120.dp.toPx()).coerceAtLeast(0f)
+                            val origin = androidx.compose.ui.geometry.Rect(
+                                (size.width - pillW) / 2f, top, (size.width + pillW) / 2f, top + pillH
+                            )
+                            shape = BubbleShape(p, origin, 28.dp.toPx())
+                            clip = true
+                            alpha = (p / 0.4f).coerceIn(0f, 1f)
+                        } else {
+                            alpha = if (sheetH > 0f) 1f else 0f
+                            translationY = (1f - progress.value) * sheetH + drag
+                        }
                     }
                     .nestedScroll(connection)
                     .draggable(
@@ -294,9 +309,17 @@ fun BounceSheet(
                 color = BottomSheetDefaults.ContainerColor,
                 tonalElevation = BottomSheetDefaults.Elevation
             ) {
-                Column(Modifier.padding(bottom = navBottom)) {
+                val shown: () -> Float = { if (bubble) bubbleProgress(progress.value, drag, sheetH) else 1f }
+                Column(
+                    Modifier
+                        .padding(bottom = navBottom)
+                        // wie in der Warteschlange: der Inhalt erscheint erst, wenn die Blase ein Stück gewachsen ist
+                        .graphicsLayer { if (bubble) alpha = ((shown() - 0.3f) / 0.5f).coerceIn(0f, 1f) }
+                ) {
                     BottomSheetDefaults.DragHandle(Modifier.align(Alignment.CenterHorizontally))
-                    content()
+                    androidx.compose.runtime.CompositionLocalProvider(LocalSheetProgress provides shown) {
+                        content()
+                    }
                 }
             }
         }
@@ -305,3 +328,10 @@ fun BounceSheet(
 
 /** Stärke der Abdunkelung hinter dem Menü (entspricht dem bisherigen Aussehen). */
 private const val SHEET_DIM = 0.7f
+
+/** Öffnungsgrad (0..1) des umgebenden Menüs, nur in der Zeichenphase lesen */
+internal val LocalSheetProgress = androidx.compose.runtime.compositionLocalOf<() -> Float> { { 1f } }
+
+/** Zieht man das Menü mit dem Finger nach unten, schrumpft die Blase im selben Maß */
+private fun bubbleProgress(open: Float, drag: Float, height: Float): Float =
+    (open - if (height > 0f) drag / height else 0f).coerceIn(0f, 1f)

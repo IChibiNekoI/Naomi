@@ -68,7 +68,7 @@ class QueueAnchor {
  * [p] = 0 ist die Blase, 1 die volle Fläche. Seitlich geht es am Anfang schneller, die Ecken wandern von der Pille
  * (ganz rund) zu den oberen Ecken der Fläche; unten läuft sie gerade aus.
  */
-private class BubbleShape(private val p: Float, private val origin: Rect, private val topRadius: Float) : Shape {
+internal class BubbleShape(private val p: Float, private val origin: Rect, private val topRadius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
         val t = p.coerceIn(0f, 1f)
         val wide = 1f - (1f - t) * (1f - t)

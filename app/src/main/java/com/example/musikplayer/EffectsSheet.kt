@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -54,17 +55,17 @@ fun EffectsSheet(onDismiss: () -> Unit) {
     // Zusätzliche leere Zeile am Ende des Inhalts (scrollt mit, schneidet nichts ab)
     val bottomExtra = if (deviceCorner >= 40.dp) 56.dp else 0.dp
 
-    BounceSheet(onDismissRequest = onDismiss) {
+    BounceSheet(onDismissRequest = onDismiss, bubble = true) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(start = 24.dp, end = 24.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.stagger(0), verticalAlignment = Alignment.CenterVertically) {
                 Text(str(R.string.fx_equalizer), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                 Switch(checked = s.eqOn, onCheckedChange = { apply(s.copy(eqOn = it)) })
             }
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.stagger(1).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 EqPreset.entries.forEach { p ->
                     FilterChip(
                         selected = s.eqOn && s.gains == p.gains,
@@ -74,7 +75,7 @@ fun EffectsSheet(onDismiss: () -> Unit) {
                 }
             }
             EQ_BANDS.forEachIndexed { i, hz ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.stagger(2 + i), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (hz < 1000) "$hz Hz" else "${(hz / 1000f).toString().removeSuffix(".0")} kHz", Modifier.width(64.dp))
                     Box(Modifier.weight(1f)) {
                         PillProgress(
@@ -93,8 +94,8 @@ fun EffectsSheet(onDismiss: () -> Unit) {
             }
 
             Spacer(Modifier.height(16.dp))
-            Text(str(R.string.fx_room_title), style = MaterialTheme.typography.titleLarge)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(str(R.string.fx_room_title), Modifier.stagger(6), style = MaterialTheme.typography.titleLarge)
+            Row(Modifier.stagger(6).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Room.entries.forEach { r ->
                     FilterChip(selected = s.room == r, onClick = { apply(s.copy(room = r)) }, label = { Text(str(r.label)) })
                 }
@@ -103,16 +104,30 @@ fun EffectsSheet(onDismiss: () -> Unit) {
             val roomOn = s.room != Room.OFF
             Text(
                 str(R.string.fx_amount),
+                modifier = Modifier.stagger(6),
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (roomOn) 1f else 0.38f)
             )
-            PillProgress(
-                progress = { s.amount },
-                onChange = { apply(s.copy(amount = it.coerceAtLeast(0.05f)), save = false) },
-                onFinished = { apply(s) },
-                enabled = roomOn
-            )
+            Box(Modifier.stagger(6)) {
+                PillProgress(
+                    progress = { s.amount },
+                    onChange = { apply(s.copy(amount = it.coerceAtLeast(0.05f)), save = false) },
+                    onFinished = { apply(s) },
+                    enabled = roomOn
+                )
+            }
             // Luft zum unteren Rand (wie in den Einstellungen)
             Spacer(Modifier.height(32.dp + bottomExtra))
         }
+    }
+}
+
+/** Beim Öffnen gleiten die Zeilen nacheinander hoch und ein, wie die Titel in der Warteschlange */
+@Composable
+private fun Modifier.stagger(index: Int): Modifier {
+    val progress = LocalSheetProgress.current
+    return graphicsLayer {
+        val t = ((progress() - 0.2f - 0.045f * index) / 0.5f).coerceIn(0f, 1f)
+        alpha = t
+        translationY = (1f - t) * 28.dp.toPx()
     }
 }
