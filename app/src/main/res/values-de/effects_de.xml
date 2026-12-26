@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="fx_off">Aus</string>
+    <string name="fx_room">Zimmer</string>
+    <string name="fx_hall">Konzerthalle</string>
+    <string name="fx_church">Kirche</string>
+    <string name="fx_flat">Neutral</string>
+    <string name="fx_bass">Bass</string>
+    <string name="fx_vocal">Stimme</string>
+    <string name="fx_treble">Höhen</string>
+    <string name="fx_vshape">V-Form</string>
+    <string name="fx_equalizer">Equalizer</string>
+    <string name="fx_room_title">Soundeffekte</string>
+    <string name="fx_amount">Stärke</string>
+</resources>
