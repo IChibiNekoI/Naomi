@@ -1,5 +1,6 @@
 package com.example.musikplayer
 
+import androidx.compose.ui.draw.alpha
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.spring
@@ -208,7 +209,9 @@ fun PillProgress(
     onChange: (Float) -> Unit,
     onFinished: () -> Unit,
     // Dicke des Balkens im Verhältnis zum Normalfall (1 = normal, 0.5 = halb so dick); die Berührfläche bleibt gleich hoch
-    thickness: Float = 1f
+    thickness: Float = 1f,
+    // false = ausgegraut und nicht bedienbar
+    enabled: Boolean = true
 ) {
     val baseColor = MaterialTheme.colorScheme.onSurface
     val change = rememberUpdatedState(onChange)
@@ -229,9 +232,11 @@ fun PillProgress(
         Modifier
             .fillMaxWidth()
             .height(36.dp)
+            .alpha(if (enabled) 1f else 0.38f)
             .onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }
             // Nur beobachten (nichts verbrauchen): Tippen und Ziehen laufen unverändert weiter
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     pressed = true
@@ -241,14 +246,16 @@ fun PillProgress(
                     pressed = false
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectTapGestures { pos ->
                     scrub.tap()
                     change.value((pos.x / width).coerceIn(0f, 1f))
                     finished.value()
                 }
             }
-            .pointerInput(Unit) {
+            .pointerInput(enabled) {
+                if (!enabled) return@pointerInput
                 detectHorizontalDragGestures(
                     onDragStart = { pos ->
                         val f = (pos.x / width).coerceIn(0f, 1f)

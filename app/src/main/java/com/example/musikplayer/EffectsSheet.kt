@@ -39,11 +39,26 @@ fun EffectsSheet(onDismiss: () -> Unit) {
         Effects.set(ctx, next, save)
     }
 
+    val cornerView = androidx.compose.ui.platform.LocalView.current
+    val cornerDensity = androidx.compose.ui.platform.LocalDensity.current
+    val deviceCorner = remember(cornerView) {
+        val insets = cornerView.rootWindowInsets
+        val px = listOf(
+            android.view.RoundedCorner.POSITION_TOP_LEFT,
+            android.view.RoundedCorner.POSITION_TOP_RIGHT,
+            android.view.RoundedCorner.POSITION_BOTTOM_LEFT,
+            android.view.RoundedCorner.POSITION_BOTTOM_RIGHT
+        ).mapNotNull { insets?.getRoundedCorner(it)?.radius }.maxOrNull() ?: 0
+        with(cornerDensity) { px.toDp() }
+    }
+    // Zusätzliche leere Zeile am Ende des Inhalts (scrollt mit, schneidet nichts ab)
+    val bottomExtra = if (deviceCorner >= 40.dp) 56.dp else 0.dp
+
     BounceSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                .padding(start = 24.dp, end = 24.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(str(R.string.fx_equalizer), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -61,17 +76,17 @@ fun EffectsSheet(onDismiss: () -> Unit) {
             EQ_BANDS.forEachIndexed { i, hz ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (hz < 1000) "$hz Hz" else "${(hz / 1000f).toString().removeSuffix(".0")} kHz", Modifier.width(64.dp))
-                    Slider(
-                        value = s.gains[i],
-                        onValueChange = { v ->
-                            val gains = s.gains.toMutableList().also { it[i] = v.roundToInt().toFloat() }
-                            apply(s.copy(gains = gains), save = false)
-                        },
-                        onValueChangeFinished = { apply(s) },
-                        valueRange = -EQ_MAX_DB..EQ_MAX_DB,
-                        enabled = s.eqOn,
-                        modifier = Modifier.weight(1f)
-                    )
+                    Box(Modifier.weight(1f)) {
+                        PillProgress(
+                            progress = { (s.gains[i] + EQ_MAX_DB) / (2 * EQ_MAX_DB) },
+                            onChange = { f ->
+                                val db = (f * 2 * EQ_MAX_DB - EQ_MAX_DB).roundToInt().toFloat()
+                                apply(s.copy(gains = s.gains.toMutableList().also { it[i] = db }), save = false)
+                            },
+                            onFinished = { apply(s) },
+                            enabled = s.eqOn
+                        )
+                    }
                     val g = s.gains[i].toInt()
                     Text(if (g > 0) "+$g dB" else "$g dB", Modifier.width(56.dp), textAlign = TextAlign.End)
                 }
@@ -84,15 +99,20 @@ fun EffectsSheet(onDismiss: () -> Unit) {
                     FilterChip(selected = s.room == r, onClick = { apply(s.copy(room = r)) }, label = { Text(str(r.label)) })
                 }
             }
-            if (s.room != Room.OFF) {
-                Text(str(R.string.fx_amount))
-                Slider(
-                    value = s.amount,
-                    onValueChange = { apply(s.copy(amount = it), save = false) },
-                    onValueChangeFinished = { apply(s) },
-                    valueRange = 0.05f..1f
-                )
-            }
+            // Immer sichtbar, damit beim Umschalten nichts springt; ohne Effekt ausgegraut
+            val roomOn = s.room != Room.OFF
+            Text(
+                str(R.string.fx_amount),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (roomOn) 1f else 0.38f)
+            )
+            PillProgress(
+                progress = { s.amount },
+                onChange = { apply(s.copy(amount = it.coerceAtLeast(0.05f)), save = false) },
+                onFinished = { apply(s) },
+                enabled = roomOn
+            )
+            // Luft zum unteren Rand (wie in den Einstellungen)
+            Spacer(Modifier.height(32.dp + bottomExtra))
         }
     }
 }
