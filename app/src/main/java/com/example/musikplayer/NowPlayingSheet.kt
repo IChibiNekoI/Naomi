@@ -199,6 +199,7 @@ private fun NowPlayingSheetContent(
     var menuOpen by remember { mutableStateOf(false) }
     var showInfo by remember { mutableStateOf(false) }
     var showTags by remember { mutableStateOf(false) }
+    var showEffects by remember { mutableStateOf(false) }
     val infoCtx = LocalContext.current
     LaunchedEffect(song.id) {
         kotlinx.coroutines.delay(500)
@@ -499,6 +500,11 @@ private fun NowPlayingSheetContent(
                             )
                             BounceMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                 DropdownMenuItem(
+                                    text = { Text(str(R.string.fx_equalizer)) },
+                                    leadingIcon = { EqualizerIcon() },
+                                    onClick = { menuOpen = false; showEffects = true }
+                                )
+                                DropdownMenuItem(
                                     text = { Text(str(R.string.track_info)) },
                                     leadingIcon = { InfoIcon() },
                                     onClick = { menuOpen = false; showInfo = true }
@@ -523,6 +529,7 @@ private fun NowPlayingSheetContent(
                             }
                             if (showInfo) SongInfoDialog(song) { showInfo = false }
                             if (showTags) TagEditDialog(song) { showTags = false }
+                            if (showEffects) EffectsSheet { showEffects = false }
                         }
                     }
                 }

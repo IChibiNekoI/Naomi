@@ -23,6 +23,7 @@ class PlaybackService : MediaSessionService() {
 
     override fun onCreate() {
         super.onCreate()
+        Effects.load(this)
         val attrs = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -37,7 +38,7 @@ class PlaybackService : MediaSessionService() {
                 val sink = DefaultAudioSink.Builder(context)
                     .setEnableFloatOutput(enableFloatOutput)
                     .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(gainProcessor))
+                    .setAudioProcessors(arrayOf(gainProcessor, EffectsAudioProcessor()))
                     .build()
                 // Der Player meldet hier, dass das Audio eines neuen Titels beginnt: Die Auto-Gain-Verstärkung
                 // wechselt dann genau an dieser Stelle, schon für das erste Sample des neuen Titels
