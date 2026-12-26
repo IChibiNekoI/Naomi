@@ -134,7 +134,7 @@ private class Allpass(size: Int) {
 }
 
 /** Nachhall nach dem Freeverb-Prinzip, ein Kanal. [spread] verschiebt die Längen, damit links und rechts verschieden klingen. */
-private class Tank(rate: Int, spread: Int) {
+private class Tank(private val rate: Int, spread: Int) {
     private fun len(n: Int) = max(1, ((n + 0L) * rate / 44100).toInt())
     private val combs = intArrayOf(1116, 1188, 1277, 1356, 1422, 1491, 1557, 1617).map { Comb(len(it + spread)) }.toTypedArray()
     private val passes = intArrayOf(556, 441, 341, 225).map { Allpass(len(it + spread)) }.toTypedArray()
