@@ -23,8 +23,7 @@ const val EQ_MAX_DB = 12f
 enum class Room(val label: Int, val feedback: Float, val damp: Float, val preDelayMs: Int) {
     OFF(R.string.fx_off, 0f, 0f, 0),
     ROOM(R.string.fx_room, 0.74f, 0.50f, 5),
-    HALL(R.string.fx_hall, 0.86f, 0.30f, 25),
-    CHURCH(R.string.fx_church, 0.92f, 0.25f, 45)
+    HALL(R.string.fx_hall, 0.86f, 0.35f, 25)
 }
 
 enum class EqPreset(val label: Int, val gains: List<Float>) {
@@ -109,6 +108,18 @@ private fun design(band: Int, db: Float, rate: Int, channels: Int): Biquad {
         (a1 / a0).toFloat(), (a2 / a0).toFloat(), channels)
 }
 
+/** Hoch- oder Tiefpass (12 dB je Oktave), damit der Hall vor allem den Stimmbereich bekommt */
+private fun passFilter(hz: Double, highPass: Boolean, rate: Int): Biquad {
+    val w = 2.0 * PI * minOf(hz, rate * 0.45) / rate
+    val cw = cos(w)
+    val alpha = sin(w) / sqrt(2.0)
+    val k = if (highPass) 1 + cw else 1 - cw
+    val a0 = 1 + alpha
+    val b0 = (k / 2 / a0).toFloat()
+    val b1 = ((if (highPass) -k else k) / a0).toFloat()
+    return Biquad(b0, b1, b0, (-2 * cw / a0).toFloat(), ((1 - alpha) / a0).toFloat(), 1)
+}
+
 private class Comb(size: Int) {
     private val buf = FloatArray(size)
     private var i = 0
@@ -155,6 +166,7 @@ class EffectsAudioProcessor : BaseAudioProcessor() {
     private var tanks = emptyArray<Tank>()
     private var delay = FloatArray(1)
     private var delayPos = 0
+    private var voiceBand = emptyArray<Biquad>()
 
     override fun onConfigure(inputAudioFormat: AudioProcessor.AudioFormat): AudioProcessor.AudioFormat =
         if (inputAudioFormat.encoding == C.ENCODING_PCM_16BIT) inputAudioFormat
@@ -177,6 +189,8 @@ class EffectsAudioProcessor : BaseAudioProcessor() {
             else Array(minOf(channels, 2)) { Tank(rate, it * 23) }
             delay = FloatArray(max(1, rate * s.room.preDelayMs / 1000))
             delayPos = 0
+            // Bass raus (sonst zerrt und dröhnt es), ganz hohe Zischlaute etwas zurück
+            voiceBand = arrayOf(passFilter(350.0, true, rate), passFilter(350.0, true, rate), passFilter(5500.0, false, rate))
         }
         applied = s
     }
@@ -194,8 +208,9 @@ class EffectsAudioProcessor : BaseAudioProcessor() {
         }
         val channels = inputAudioFormat.channelCount
         val frame = FloatArray(channels)
-        val wet = s.amount
-        val dry = 1f - 0.3f * s.amount
+        val wet = s.amount * 0.7f
+        // Etwas Reserve nach oben, weil der Hall zum Originalsignal dazukommt
+        val dry = 1f - 0.25f * s.amount
         while (inputBuffer.remaining() >= channels * 2) {
             for (ch in 0 until channels) {
                 var x = inputBuffer.short / 32768f * preamp
@@ -204,8 +219,10 @@ class EffectsAudioProcessor : BaseAudioProcessor() {
             }
             if (tanks.isNotEmpty()) {
                 val mono = if (channels > 1) frame[0] + frame[1] else frame[0] * 2f
+                var voice = mono
+                for (f in voiceBand) voice = f.run(voice, 0)
                 val delayed = delay[delayPos]
-                delay[delayPos] = mono * 0.015f
+                delay[delayPos] = voice * 0.015f
                 if (++delayPos == delay.size) delayPos = 0
                 for (ch in tanks.indices) {
                     frame[ch] = frame[ch] * dry + tanks[ch].run(delayed, s.room.feedback, s.room.damp) * wet
